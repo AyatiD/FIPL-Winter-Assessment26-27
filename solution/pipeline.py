@@ -23,9 +23,11 @@ Decide:
 - solvable_by_ai: false for requests that are not support problems (training, new reports
   or features, pricing, licences, hardware, new projects). True for any genuine problem,
   even if the sources do not contain the answer.
-- is_clear: false if key details are missing (exact error message, document number, sample
-  file, steps, etc). Still try to help, and list what is missing in missing_information.
-  If unclear, suggested_rewrite is a better ticket text the client could send.
+- is_clear: false only if a detail you would need before proposing a fix is missing, or the
+  client says they do not have something needed (a sample, a record, a status). A ticket with
+  a specific symptom or an error code is clear, even if more detail would be nice. If unclear,
+  still try to help and list what is missing in missing_information. suggested_rewrite is a
+  better ticket text the client could send.
 - module: one of finance, inventory, sales, procurement, hr_payroll, other. Decide from the
   problem itself, not from the client's module field. Choose the module the request relates
   to, even when solvable_by_ai is false. Use other only if no module fits at all.
@@ -236,6 +238,13 @@ def _predict(ticket, start, state=None):
     pub["audience"] = "client"
 
     tech = as_technical(data.get("technical_solution")) if needs_dev else None
+    if tech is not None and not tech["fix_steps"]:
+        for i in cited:
+            dev = split_text(by_id[i]["text"])[1]
+            if dev:
+                tech["fix_steps"] = [dev]
+                tech["root_cause_hypothesis"] = "Taken from similar past ticket " + i + "; verify before applying."
+                break
     base.update({"requires_technical_team": needs_dev,
                  "visibility": "technical_restricted" if needs_dev else "direct",
                  "solution": pub, "technical_solution": tech})
