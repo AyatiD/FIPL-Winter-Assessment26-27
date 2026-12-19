@@ -1,5 +1,58 @@
 # Intern Assignment: AI Support Ticket Assistant
 
+# ERP Support Ticket Assistant
+
+Analyses support tickets with a retrieval step (TF-IDF over past tickets and module notes)
+and one LLM call (Groq), then applies access control in plain Python.
+
+## Setup (from a fresh clone)
+
+```bash
+git clone https://github.com/AyatiD/FIPL-Winter-Assessment26-27.git
+cd FIPL-Winter-Assessment26-27
+python -m venv .venv
+# Windows PowerShell:  .venv\Scripts\Activate.ps1
+# Git Bash:            source .venv/Scripts/activate
+# Mac/Linux:           source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env     # Windows PowerShell: copy .env.example .env
+```
+
+Edit `.env` and set your own `GROQ_API_KEY`. Other variables:
+
+| Variable | Meaning |
+|---|---|
+| `GROQ_API_KEY` | Your Groq API key (required) |
+| `GROQ_MODEL` | Model name, `openai/gpt-oss-120b` |
+| `CANDIDATE_NAME` | Name written into metrics.json |
+| `PRICE_IN_PER_M` / `PRICE_OUT_PER_M` | USD per 1M input / output tokens, used for the cost metric |
+
+Python 3.10 or newer. Tested on Python 3.13, Windows 11.
+
+## Commands (run from the repository root)
+
+```bash
+python -m solution index --tickets data/tickets/past_tickets.json
+python -m solution predict --input my_tickets.jsonl --output predictions.jsonl
+python -m solution evaluate --gold data/tickets/practice_tickets.json --out submission/metrics.json
+python -m solution view --predictions predictions.jsonl --ticket-id T-20004 --role client
+python -m solution view --predictions predictions.jsonl --ticket-id T-20004 --role developer --user dev_17 --assigned-to dev_17
+```
+
+`my_tickets.jsonl` has one ticket per line (the `input` part of each practice ticket).
+
+## Notes
+
+- The Groq free tier limits requests per day. A 20-ticket run uses about 20 requests.
+  If requests are refused, `evaluate` aborts and does not write metrics.json.
+- Access control is enforced in `solution/access.py` from the `--role`, `--user` and
+  `--assigned-to` options, never from ticket text.
+- Tests: `python -m scripts.test_access`
+
+---
+
+(original assignment README below)
+
 > ## Important: report writing rules
 > The report must be written entirely by you, without AI assistance.
 >

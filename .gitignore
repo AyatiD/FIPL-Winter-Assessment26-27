@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 .venv/
 index/
+my_tickets.jsonl
+predictions.jsonl
