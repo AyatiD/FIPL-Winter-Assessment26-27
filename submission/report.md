@@ -89,7 +89,7 @@ Clarity F1 increased from 0.5714 to 0.6667 after I changed the clarity rules. Th
 Some mistakes were also found:
 
 -T-20009: The system cited T-10009, while the correct module was MOD-PROCUREMENT. Both shared the error code PRC-GR-055, which may have increased the retrieval score. Reducing the error-code bonus and including the best module-note result could help.
--T-20007: The ticket was marked unclear even though its correct label was clear. The clarity rules need to recognise specific problem descriptions better.
+
 
 ## 7. Limitations and next steps
 
