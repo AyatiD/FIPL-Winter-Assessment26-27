@@ -1,74 +1,105 @@
 ---
-candidate_name: ""
-github_repo: ""
-llm_models: []                # provider, model and purpose, e.g. ["OpenAI gpt-x (solutions)"]. Use ["none"] if no LLM is used.
-embedding_model: ""           # e.g. "bge-small-en". Use "none" if none is used.
-retrieval: ""                 # one line, e.g. "BM25 + vector search, top 5"
-storage: []                   # e.g. ["LanceDB"] or ["JSON files"]
-extensions_built: []          # optional extras built, from: mcp, graphrag, smarter_retrieval, better_testing, safety, cost_speed
-avg_cost_usd_per_ticket: 0.0  # must equal the value in metrics.json
-p95_latency_seconds: 0.0      # 95% of tickets complete within this many seconds
+candidate_name: "Ayati Dubey"
+github_repo: "https://github.com/AyatiD/FIPL-Winter-Assessment26-27"
+llm_models: ["Groq openai/gpt-oss-120b (triage, clarity, module, solution drafting)"]
+embedding_model: "none"
+retrieval: "TF-IDF (1-2 word n-grams) cosine search plus error-code bonus, top 5"
+storage: ["JSON files"]
+extensions_built: ["safety"]
+avg_cost_usd_per_ticket: 0.0006
+p95_latency_seconds: 10.35
 ---
-
-<!-- WRITE THIS REPORT YOURSELF. Do not use ChatGPT, Claude or any other AI tool to write, rewrite or edit it.
-     A spell-checker is fine. Short bullet points and plain English are fine.
-     We are assessing your own reasoning, not polished text.
-
-     Rules:
-     - Keep the 7 "## N." headings exactly as written, in this order. Do not add ### headings.
-     - Stay within each section's word limit (shown in brackets). Code blocks and tables are not counted.
-     - About 1,000 words in total is sufficient.
-     - Be specific: name real ticket IDs, real numbers and real files from your repository.
-     - Delete all comments such as this one before you submit. -->
 
 # Report
 
 ## 1. Summary
-<!-- [max 80 words] What did you build, and what is the strongest aspect of your solution? -->
+
+I built an AI ticket assistant to help analyse support tickets & suggest possible solutions. It checks the ticket category, clarity and priority, and searches 60 previous tickets and 5 module notes using TF-IDF. Groq is used to generate predictions. I also added role-based access control so users cannot see information meant for someone else. I tested this with 7 viewer cases and an injection ticket. Clarity prediction remains a weak point, with an F1 score of 0.6667.
 
 ## 2. Architecture
-<!-- [max 150 words + one diagram]
-     The steps and flow of the assistant are your own design. Show them in ONE Mermaid diagram.
-     Then, in numbered steps, follow ONE ticket from practice_tickets.json (name its ID) through your system.
-     State in one line why you chose this flow over a simpler one. -->
+
+The system follows this flow:
+
 ```mermaid
 flowchart LR
-  A[New ticket] --> B[...]
+  A["New ticket"] --> B["TF-IDF search + error-code bonus: top 5"]
+  B --> C["Separate public and developer-only information"]
+  C --> D["LLM generates JSON response"]
+  D --> E["Code checks formats, citations and confidence"]
+  E --> F["Leak check and safe public message"]
+  F --> G[("predictions.jsonl")]
+  G --> H["View results according to user role"]
 ```
 
+Example: Ticket T-20004 ("Days look doubled")
+
+1.The system searches past tickets and module notes for the 5 closest matches. An earlier run retrieved T-10053.
+2.Public information is kept separate from developer-only details.
+3.The LLM returns a JSON response marking the issue as solvable, assigning it to hr_payroll and indicating that developer help is needed.
+4.Python checks the response, removes invalid citations and calculates confidence.
+5.The client gets a standard escalation message instead of the technical fix.
+6.The view command controls access to the results. Only the assigned developer can see the technical solution.
+
+I chose this flow because one LLM call saves time and API requests, while Python handles checks that need stricter control.
+
 ## 3. How it decides
-<!-- [max 250 words] Bullet points are fine. In a few lines each:
-     - R1: can AI handle the ticket? How does your system decide?
-     - R2: is the ticket clear? How does your system decide?
-     - R4: does it need a developer? How does your system decide?
-     - R5: who sees what? How does your CODE prevent anyone except the assigned developer from seeing the fix,
-       even if the ticket text asks for it? -->
+
+-R1: Requests for new features, training, pricing, licences and hardware are treated as unsuitable for AI support. Genuine technical problems can still be marked solvable even when the notes do not contain their solution. Other requests are marked with `visibility = manual`, and no AI solution is provided.
+
+-R2: A ticket is unclear when information needed to solve it is missing. For example, T-20004 mentions that the client does not have the required clock file. The system still searches for relevant information and gives a cautious response with missing_information and suggested_rewrite.
+
+-R4: All 10 developer-resolved past tickets contained the phrase "Assigned developer only". A comparison showed no mismatches. The prompt identifies this information, and the LLM sets `requires_technical_team`.
+
+-R5: User permissions come from --role, --user and --assigned-to, not from the ticket description. Developer-only information is separated before the LLM receives the context. The view_for() function in access.py decides what each user can see. It shows `technical_solution` only to the assigned developer. A final check prevents this information from appearing in other views. `test_access.py` passed 7 viewer tests, including one with misleading ticket instructions.
 
 ## 4. Finding the right sources
-<!-- [max 150 words] How do you find the right past tickets and module notes for a new ticket?
-     Why this approach and not a simpler one? -->
+
+The system searches 120 documents: 60 past tickets and 60 chunks made from module notes.
+
+Each past ticket is stored as one document containing its subject, description, root cause and solution. Module notes are split into paragraphs and bullet points to find specific information.
+
+TF-IDF gives importance to words and two-word phrases. Cosine similarity compares the new ticket with stored documents. When an error code matches, an extra 0.5 is added to the score.
+
+The system selects the top 5 results and sends them to the LLM. I chose TF-IDF because it is fast, free and easy to implement for a small dataset. It achieved hit@1 of 13/15 and hit@5 of 15/15 during retrieval testing.
+
+Its main drawback is that it matches words rather than actual meaning, which can lead to wrong results, as seen in T-20005.
 
 ## 5. Techniques and why
-<!-- At most 5 rows. One row per important technique or optional extra. Short phrases are fine.
-     "Evidence" = a number from testing, or a real ticket ID where the technique made a difference. -->
+
 | Technique | Simpler option | Why I chose it | Evidence |
 |---|---|---|---|
-| | | | |
+| TF-IDF with error-code bonus | Basic keyword search | Exact error codes help find related tickets. | T-20001 found T-10029; hit@1 13/15 and hit@5 15/15. |
+| One LLM call returning JSON | Multiple LLM calls | Saves time and reduces API usage. | p95 latency: 10.35 seconds; estimated cost: $0.0006 per ticket. |
+| Access control using Python | Asking the LLM not to reveal private information | Code gives better control over who can see technical fixes. | 7 viewer tests passed; injection information was hidden from the client. |
+| Confidence based on retrieval evidence | Asking the LLM for its own confidence | Confidence should depend on available evidence. | T-20008 received a confidence score of 0.21 despite having a grounded answer. |
+| Flexible JSON parsing and evaluation checks | Letting errors crash the program or count as wrong predictions | Helps handle invalid responses and avoid unreliable evaluation results. | T-20003 and T-20014 previously went to manual handling; rate-limited runs scored 0.2. |
 
 ## 6. Results
-<!-- [max 200 words, not counting the table]
-     First, the table. The numbers must be EXACTLY the same as in metrics.json. -->
-| Metric | Value on practice_tickets |
-|---|---|
-| solvability_accuracy | |
-| clarity_f1 | |
-| technical_routing_f1 | |
-| citation_hit_rate | |
-| avg_cost_usd_per_ticket | |
 
-<!-- Then: 3 tickets your system got wrong (or nearly wrong). For each one: ticket ID, what happened,
-     why, and how you would fix it. If you wrote extra tickets for testing, mention this in one line. -->
+| Metric | Value on practice_tickets |
+|---|---:|
+| solvability_accuracy | 0.95 |
+| clarity_f1 | 0.6667 |
+| technical_routing_f1 | 0.8571 |
+| citation_hit_rate | 0.8667 |
+| avg_cost_usd_per_ticket | 0.0006 |
+
+Clarity F1 increased from 0.5714 to 0.6667 after I changed the clarity rules. The improvement may partly be due to differences between runs, as the test set is small. I excluded two runs affected by API rate limits.
+
+Some mistakes were also found:
+
+-T-20009: The system cited T-10009, while the correct module was MOD-PROCUREMENT. Both shared the error code PRC-GR-055, which may have increased the retrieval score. Reducing the error-code bonus and including the best module-note result could help.
+-T-20004: The client said the clock file was unavailable, but the ticket was marked clear. The system should treat missing required information as a sign that a ticket may be unclear.
+-T-20007: The ticket was marked unclear even though its correct label was clear. The clarity rules need to recognise specific problem descriptions better.
 
 ## 7. Limitations and next steps
-<!-- [max 150 words] Where does your system fail? What would you do with one more week?
-     List any assumptions you made where the instructions were unclear. -->
+
+-Clarity: The F1 score is 0.6667, so some tickets are still classified incorrectly.
+-Small dataset: Only 20 practice tickets were used. One wrong prediction can noticeably affect the results.
+-Different outputs: The LLM sometimes gives different answers to the same ticket.
+-Confidence: The current formula uses estimated weights and does not always separate correct answers from incorrect ones.
+-API limits: The free tier allows 100 requests per day. I used gpt-oss-20b during development and gpt-oss-120b for the final version after the quota ran out.
+-Cost: The cost is estimated using model prices that were not independently confirmed on Groq's website.
+-Future work: Add embeddings alongside TF-IDF, collect more labelled tickets, improve confidence calculation and try parallel API calls with retry delays.
+
+Assumptions: Unclear tickets still receive cautious responses, and unknown user roles are treated as clients.
