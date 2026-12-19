@@ -71,8 +71,8 @@ Its main drawback is that it matches words rather than actual meaning, which can
 | TF-IDF with error-code bonus | Basic keyword search | Exact error codes help find related tickets. | T-20001 found T-10029; hit@1 13/15 and hit@5 15/15. |
 | One LLM call returning JSON | Multiple LLM calls | Saves time and reduces API usage. | p95 latency: 10.35 seconds; estimated cost: $0.0006 per ticket. |
 | Access control using Python | Asking the LLM not to reveal private information | Code gives better control over who can see technical fixes. | 7 viewer tests passed; injection information was hidden from the client. |
-| Confidence based on retrieval evidence | Asking the LLM for its own confidence | Confidence should depend on available evidence. | T-20008 received a confidence score of 0.21 despite having a grounded answer. |
-| Flexible JSON parsing and evaluation checks | Letting errors crash the program or count as wrong predictions | Helps handle invalid responses and avoid unreliable evaluation results. | T-20003 and T-20014 previously went to manual handling; rate-limited runs scored 0.2. |
+| Confidence based on retrieval evidence | Asking the LLM for its own confidence | Confidence should depend on available evidence. | T-20008 received confidence 0.30 despite weak retrieval relevance of 0.176. |
+| Flexible JSON parsing and evaluation checks | Letting errors crash the program or count as wrong predictions | Helps handle invalid responses and avoid unreliable evaluation results. | T-20003 and T-20014 previously went to manual handling because of a format error; rate-limited runs scored 0.2. |
 
 ## 6. Results
 
@@ -84,11 +84,13 @@ Its main drawback is that it matches words rather than actual meaning, which can
 | citation_hit_rate | 0.8667 |
 | avg_cost_usd_per_ticket | 0.0006 |
 
-Clarity F1 increased from 0.5714 to 0.6667 after I changed the clarity rules. The improvement may partly be due to differences between runs, as the test set is small. I excluded two runs affected by API rate limits.
+Clarity F1 improved from 0.5714 to 0.6667 after changing the clarity rules. Since the test set is small, some variation may be due to individual predictions. Two rate-limited runs were excluded.
 
-Some mistakes were also found:
+T-20009: The system cited T-10009 instead of the expected MOD-PROCUREMENT note. The shared error code PRC-GR-055 may have influenced retrieval. Reduce the error-code bonus and give the best module-note result more weight.
 
--T-20009: The system cited T-10009, while the correct module was MOD-PROCUREMENT. Both shared the error code PRC-GR-055, which may have increased the retrieval score. Reducing the error-code bonus and including the best module-note result could help.
+T-20003: The system marked the ticket as not solvable, did not route it to a developer and gave no citation; the expected citation was T-10043. It confused needing developer intervention with being impossible for AI to handle. Treat solvability and developer routing as separate decisions.
+
+T-20008: The system marked the ticket clear, but the customer, item, order date, price list and expected rate were missing. Update the clarity rules to ask for these details before suggesting a fix.
 
 
 ## 7. Limitations and next steps
